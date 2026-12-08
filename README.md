@@ -68,7 +68,7 @@ API レスポンスに含まれる関係情報(`relationship_perspectives` の `
 X は `https://x.com/<user>/status/<id>?a=…&s=20` のように、どこから共有したかを示す `a` や `s` などのパラメータを付けてリンクを渡します。
 この機能は、コピーや共有の瞬間にそれらを取り除き、`https://x.com/<user>/status/<id>` の素のリンクにします。
 
-対象は「単一の X(x.com / twitter.com)の URL」だけで、取り除くのは追跡用の既知パラメータ(`s` / `t` / `ref_src` / `ref_url` / `cn` / `refsrc`)に限ります。
+対象は「単一の X(x.com / twitter.com)の URL」だけで、取り除くのは追跡用の既知パラメータ(`a` / `s` / `t` / `ref_src` / `ref_url` / `cn` / `refsrc`)に限ります。
 本文中の URL や X 以外の URL、検索の `q` などその他のパラメータには手を付けません。
 
 ## 導入手順
