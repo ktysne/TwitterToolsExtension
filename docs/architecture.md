@@ -26,6 +26,7 @@ ISOLATED world はページの `fetch` をフックできない。
 - `data-tte-enabled`：ブロック/ミュート除外フィルタのオン/オフ。
 - `data-tte-autoplay`：動画の自動再生停止のオン/オフ。
 - `data-tte-cleanlink`：コピー、共有するリンクの追跡パラメータ除去のオン/オフ。
+- `data-tte-cleanlink-all`：投稿の URL のクエリをすべて除去する設定のオン/オフ。
 - `data-tte-removed`：そのフレームで relationship によりレスポンスから除外した累計件数。
 
 設定は `bridge.js` が `chrome.storage` から読み、上記の属性へ書き込む。

@@ -464,7 +464,7 @@
   // クリップボードへ入る文字列が「単一の X の URL」のときだけ追跡パラメータを
   // 取り除いて返す。本文・非 X の URL・空白を含む文字列・URL でないものは
   // そのまま返す（fail open）。DOM に依存しない純粋関数なので単体テストできる。
-  function cleanShareUrl(text) {
+  function cleanShareUrl(text, stripAll) {
     if (typeof text !== "string") return text;
     const trimmed = text.trim();
     // 単一の URL のときだけ触る。本文中に URL を含むコピーを壊さないため、
@@ -483,6 +483,13 @@
       host === "twitter.com" ||
       host.endsWith(".twitter.com");
     if (!isX) return text;
+    // 投稿の URL に限り、一覧に無い名前のパラメータも含めてすべて除く。
+    // 検索の q のようにクエリが意味を持つ URL を壊さないため、パスで絞る。
+    if (stripAll && /^\/(?:i\/web|[^/]+)\/status\/\d+(?:\/|$)/.test(u.pathname)) {
+      if (!u.search) return text;
+      u.search = "";
+      return u.toString();
+    }
     let changed = false;
     for (const p of SHARE_PARAMS) {
       if (u.searchParams.has(p)) {
@@ -497,9 +504,9 @@
 
   // navigator.share へ渡すデータのうち url だけを整形した写しを返す。
   // 整形で変化しないときは、渡された値そのものを返す。
-  function cleanShareData(data) {
+  function cleanShareData(data, stripAll) {
     if (!data || typeof data.url !== "string") return data;
-    const cleaned = cleanShareUrl(data.url);
+    const cleaned = cleanShareUrl(data.url, stripAll);
     if (cleaned === data.url) return data;
     return Object.assign({}, data, { url: cleaned });
   }
@@ -509,6 +516,11 @@
   if (typeof document !== "undefined") {
     function cleanLinkEnabled() {
       return document.documentElement.getAttribute("data-tte-cleanlink") !== "0";
+    }
+
+    // 既定はオフ。cleanLinkEnabled と違い、属性が未設定のときは無効にする。
+    function cleanAllEnabled() {
+      return document.documentElement.getAttribute("data-tte-cleanlink-all") === "1";
     }
 
     // copy イベント時にコピー元の文字列を取り出す。
@@ -547,7 +559,7 @@
             if (!cleanLinkEnabled()) return;
             if (!e.clipboardData) return;
             const src = copySourceText();
-            const cleaned = cleanShareUrl(src);
+            const cleaned = cleanShareUrl(src, cleanAllEnabled());
             if (typeof cleaned === "string" && cleaned !== src) {
               e.clipboardData.setData("text/plain", cleaned);
               e.preventDefault();
@@ -569,7 +581,7 @@
         ClipboardProto.writeText = function (text) {
           try {
             if (cleanLinkEnabled() && typeof text === "string") {
-              return origWriteText.call(this, cleanShareUrl(text));
+              return origWriteText.call(this, cleanShareUrl(text, cleanAllEnabled()));
             }
           } catch (_) {}
           return origWriteText.apply(this, arguments);
@@ -588,7 +600,7 @@
         NavigatorProto.share = function (data) {
           let shareData = data;
           try {
-            if (cleanLinkEnabled()) shareData = cleanShareData(data);
+            if (cleanLinkEnabled()) shareData = cleanShareData(data, cleanAllEnabled());
           } catch (_) {}
           return origShare.call(this, shareData);
         };

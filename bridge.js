@@ -7,6 +7,7 @@
     enabled: true,
     disableAutoplay: true,
     cleanLink: true,
+    cleanLinkAll: false,
   };
 
   function apply(cfg) {
@@ -22,6 +23,10 @@
       document.documentElement.setAttribute(
         "data-tte-cleanlink",
         cfg.cleanLink ? "1" : "0"
+      );
+      document.documentElement.setAttribute(
+        "data-tte-cleanlink-all",
+        cfg.cleanLinkAll ? "1" : "0"
       );
     } catch (_) {}
   }
@@ -43,6 +48,12 @@
       document.documentElement.setAttribute(
         "data-tte-autoplay",
         changes.disableAutoplay.newValue ? "1" : "0"
+      );
+    }
+    if (changes.cleanLinkAll) {
+      document.documentElement.setAttribute(
+        "data-tte-cleanlink-all",
+        changes.cleanLinkAll.newValue ? "1" : "0"
       );
     }
     if (changes.cleanLink) {

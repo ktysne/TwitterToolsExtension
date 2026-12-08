@@ -380,3 +380,34 @@ test("cleanShareData: 整形で変化しないデータは渡された値その�
   assert.equal(cleanShareData(undefined), undefined);
   assert.equal(cleanShareData(null), null);
 });
+
+test("cleanShareUrl: 設定がオンなら投稿 URL のクエリをすべて取り除く", () => {
+  assert.equal(cleanShareUrl("https://x.com/u/status/123?a=AbC&s=20&lang=ja&zz=1", true), "https://x.com/u/status/123");
+  assert.equal(cleanShareUrl("https://x.com/u/status/123/photo/1?zz=1#top", true), "https://x.com/u/status/123/photo/1#top");
+  assert.equal(cleanShareUrl("https://x.com/i/web/status/123?zz=1", true), "https://x.com/i/web/status/123");
+  assert.equal(cleanShareUrl("https://twitter.com/u/status/123?zz=1", true), "https://twitter.com/u/status/123");
+  assert.equal(cleanShareUrl("https://x.com/u/status/123", true), "https://x.com/u/status/123");
+});
+
+test("cleanShareUrl: 設定がオンでも投稿以外の URL は既知のパラメータだけ取り除く", () => {
+  assert.equal(cleanShareUrl("https://x.com/search?q=cat&s=20&f=live", true), "https://x.com/search?q=cat&f=live");
+  assert.equal(cleanShareUrl("https://x.com/u?s=20&zz=1", true), "https://x.com/u?zz=1");
+  assert.equal(cleanShareUrl("https://x.com/u/status/abc?zz=1", true), "https://x.com/u/status/abc?zz=1");
+  assert.equal(cleanShareUrl("https://example.com/u/status/123?zz=1", true), "https://example.com/u/status/123?zz=1");
+  assert.equal(cleanShareUrl("見て https://x.com/u/status/123?zz=1", true), "見て https://x.com/u/status/123?zz=1");
+});
+
+test("cleanShareUrl: 設定を省略またはオフにすると既知のパラメータだけ取り除く", () => {
+  const url = "https://x.com/u/status/123?s=20&zz=1";
+  assert.equal(cleanShareUrl(url), "https://x.com/u/status/123?zz=1");
+  assert.equal(cleanShareUrl(url, false), "https://x.com/u/status/123?zz=1");
+});
+
+test("cleanShareData: 設定を URL の整形に渡し、変化しないデータは同じ参照を返す", () => {
+  assert.deepEqual(cleanShareData({ title: "t", url: "https://x.com/u/status/123?zz=1" }, true), {
+    title: "t",
+    url: "https://x.com/u/status/123",
+  });
+  const data = { url: "https://x.com/u/status/123?zz=1" };
+  assert.equal(cleanShareData(data, false), data);
+});
