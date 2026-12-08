@@ -453,19 +453,13 @@
     };
   } catch (_) {}
 
-  // --- コピーするリンクの整形（追跡パラメータの除去） ---------------------
-  // X の「リンクをコピー」は隠し要素の URL を選択して document.execCommand("copy")
-  // でクリップボードへ書き込む（実機で確認）。コピーされる URL は
-  //   https://x.com/<user>/status/<id>?s=20
-  // のように共有元を示す追跡パラメータ（s / t など）が付く。
-  // ここで copy イベントを捕捉し、コピー対象が「単一の X の URL」なら、その追跡
-  // パラメータだけを取り除いてから書き込む（clipboardData を上書きする）。
-  // 併せて、将来 X が Async Clipboard API に移った場合に備えて
-  // navigator.clipboard.writeText もフックし、同じ整形を通す。
+  // コピー・共有するリンクから追跡パラメータを除く。X がリンクを外へ渡す経路
+  // （copy イベント、Clipboard.writeText、navigator.share）のすべてで同じ整形を通す。
+  // 各経路のしくみは docs/copy-link.md にある。
   // ON/OFF は <html data-tte-cleanlink="1|0"> を見る（属性未設定でも既定ON）。
 
   // X が共有リンクに付ける追跡用のクエリパラメータ。
-  const SHARE_PARAMS = ["s", "t", "ref_src", "ref_url", "cn", "refsrc"];
+  const SHARE_PARAMS = ["a", "s", "t", "ref_src", "ref_url", "cn", "refsrc"];
 
   // クリップボードへ入る文字列が「単一の X の URL」のときだけ追跡パラメータを
   // 取り除いて返す。本文・非 X の URL・空白を含む文字列・URL でないものは
@@ -501,8 +495,17 @@
     return u.toString();
   }
 
-  // ブラウザ実行時だけ動く副作用（copy フックと writeText フック）は、
-  // document / Clipboard が無い Node では実行しない。
+  // navigator.share へ渡すデータのうち url だけを整形した写しを返す。
+  // 整形で変化しないときは、渡された値そのものを返す。
+  function cleanShareData(data) {
+    if (!data || typeof data.url !== "string") return data;
+    const cleaned = cleanShareUrl(data.url);
+    if (cleaned === data.url) return data;
+    return Object.assign({}, data, { url: cleaned });
+  }
+
+  // ブラウザ実行時だけ動く副作用（copy / writeText / share のフック）は、
+  // document が無い Node では実行しない。
   if (typeof document !== "undefined") {
     function cleanLinkEnabled() {
       return document.documentElement.getAttribute("data-tte-cleanlink") !== "0";
@@ -573,6 +576,24 @@
         };
       }
     } catch (_) {}
+
+    // 「その他の方法で共有」は navigator.share に URL を渡す。
+    // share はユーザー操作の直後にしか受け付けられないため、元の関数は
+    // 待ちを挟まず同期的に呼び、その Promise をそのまま返す。
+    try {
+      const NavigatorProto =
+        typeof Navigator !== "undefined" ? Navigator.prototype : null;
+      if (NavigatorProto && typeof NavigatorProto.share === "function") {
+        const origShare = NavigatorProto.share;
+        NavigatorProto.share = function (data) {
+          let shareData = data;
+          try {
+            if (cleanLinkEnabled()) shareData = cleanShareData(data);
+          } catch (_) {}
+          return origShare.call(this, shareData);
+        };
+      }
+    } catch (_) {}
   }
 
   // Node（単体テスト）でのみ純粋関数を公開する。ブラウザでは module が
@@ -589,6 +610,7 @@
       filterEntries,
       filterPayload,
       cleanShareUrl,
+      cleanShareData,
     };
   }
 })();

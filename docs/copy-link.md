@@ -2,42 +2,61 @@
 
 ## やりたいこと
 
-投稿の共有メニューの「リンクをコピー」でコピーされる URL には、共有元を示す追跡用のパラメータが付く。
-例: `https://x.com/<user>/status/<id>?s=20`。
-これを取り除き、`https://x.com/<user>/status/<id>` の素のリンクをコピーさせる。
+X の共有メニューから外へ渡される URL には、共有元を示す追跡用のパラメータが付く。
+例: `https://x.com/<user>/status/<id>?a=<英数字と記号 19 文字>&s=20`。
+これを取り除き、`https://x.com/<user>/status/<id>` の素のリンクを渡させる。
+対象は、クリップボードへのコピーと、OS の共有機能への受け渡しの両方である。
 
-## X のコピーのしくみ
+## X がリンクを渡すしくみ
 
-実機で調べたところ、X の「リンクをコピー」は次のように動く。
+実機で調べたところ、X は次の 2 つの経路でリンクを外へ渡す。
 
-- 隠し要素に URL を入れて選択し、`document.execCommand("copy")` でクリップボードへ書き込む(Async Clipboard API の `navigator.clipboard.writeText` ではない)。
-- コピー時点で、コピー対象の URL は `window.getSelection().toString()` に現れる。
-- URL には共有元を示す `s`(および場合により `t`)などのパラメータが付く。
+- **コピー**：投稿の「リンクをコピー」とプロフィールの「プロフィールのリンクをコピー」は、隠し要素に URL を入れて選択し、`document.execCommand("copy")` でクリップボードへ書き込む(Async Clipboard API の `navigator.clipboard.writeText` ではない)。コピー時点で、コピー対象の URL は `window.getSelection().toString()` に現れる。
+- **共有**：投稿の「その他の方法でポストを共有」とプロフィールの「その他の方法で@<user>さんを共有」は、`navigator.share()` に URL を `url` として渡す。プロフィールでは `title` と `text` も渡すが、URL が入るのは `url` だけである。
+
+付くパラメータは URL の種類で違う。
+
+| URL | パラメータ |
+|---|---|
+| 投稿 | `a` と `s` |
+| プロフィール | `s` |
 
 ## 整形の方法
 
-`interceptor.js` は MAIN world で `copy` イベントを capture フェーズで捕捉する。
+`interceptor.js` は MAIN world で、上の 2 つの経路に同じ整形を通す。
+
+コピーは、`copy` イベントを capture フェーズで捕捉して整形する。
 X(やページ本体)がクリップボードを読むより先に、コピー対象を判定して差し替えるためである。
 
 1. コピー元の文字列を取り出す。多くは選択文字列(`window.getSelection()`)から取れる。入力欄(`input` / `textarea`)からのコピーにも対応する。
 2. その文字列が「単一の X の URL」なら、追跡用の既知パラメータだけを取り除く。
 3. 変化があれば `clipboardData.setData("text/plain", ...)` で差し替え、`preventDefault()` で既定のコピーを上書きする。
 
-将来 X が Async Clipboard API に移った場合に備えて、`navigator.clipboard.writeText`(`Clipboard.prototype.writeText`)も同じ整形を通すようフックする。
+X が Async Clipboard API に移った場合に備えて、`navigator.clipboard.writeText`(`Clipboard.prototype.writeText`)も同じ整形を通すようフックする。
 
-取り除くパラメータは `s` / `t` / `ref_src` / `ref_url` / `cn` / `refsrc` に限る。
-対象を「単一の URL(前後に空白を含まない)」かつ「ホストが x.com / twitter.com(サブドメイン含む)」に絞ることで、本文中の URL・X 以外の URL・検索の `q` などその他のパラメータには手を付けない。
+共有は、`Navigator.prototype.share` をフックして整形する。
+渡されたデータは書き換えず、`url` だけを整形した写しを元の `share` へ渡す。
+`share` はユーザー操作の直後にしか受け付けられないため、元の関数は待ちを挟まず同期的に呼ぶ。
+
+取り除くパラメータは `a` / `s` / `t` / `ref_src` / `ref_url` / `cn` / `refsrc` に限る。
+対象を「単一の URL(前後に空白を含まない)」かつ「ホストが x.com / twitter.com(サブドメイン含む)」に絞ることで、本文中の URL、X 以外の URL、検索の `q` などその他のパラメータには手を付けない。
+この一覧に無い名前のパラメータは残るので、X が新しい追跡パラメータを足したときは一覧へ追加する。
 判定や解析に失敗したときは原文のまま返す(fail open)。
 
-判定の中核(`cleanShareUrl`)は DOM に依存しない純粋関数に切り出し、単体テストしている。
+判定の中核(`cleanShareUrl`)と、共有データの整形(`cleanShareData`)は、DOM に依存しない純粋関数に切り出し、単体テストしている。
 
 オン/オフは `data-tte-cleanlink` 属性で切り替える。
 属性が未設定のときは整形する(既定オン)。
 
 ## 検証結果
 
-Chrome 上の実環境(`x.com`)で確認した。
+Chrome 上の実環境(`x.com`)で、投稿の共有メニューを操作して確認した。
+整形の結果は、`interceptor.js` の整形のコードをページの MAIN world へ入れて確かめた。
+拡張として読み込んだ状態での操作は、この確認に含まれない。
 
-- 「リンクをコピー」が `document.execCommand("copy")` を呼び、選択文字列に `?s=20` 付きの URL(58 文字)が入ることを確認した。
-- `copy` フックを入れて実際に Ctrl+C→Ctrl+V すると、クリップボードの中身が `?s=20` を除いた素のリンク(53 文字)になった。
-- `data-tte-cleanlink="0"`(トグル OFF)にすると差し替えは起きず、原文がそのままコピーされることを確認した。
+- 「リンクをコピー」が `document.execCommand("copy")` を呼び、選択文字列に `?a=…&s=20` 付きの URL(75 文字)が入ることを確認した。
+- 整形を通すと、`copy` イベントの `clipboardData` が、クエリの無い素のリンク(48 文字)になった。
+- 「その他の方法でポストを共有」が、同じ 75 文字の URL を `navigator.share()` へ渡すことを確認した。
+- 整形を通すと、元の `share` へ届く `url` が 48 文字の素のリンクになった。届いた値は、共有ダイアログを開かないよう、元の `share` を記録用の関数に差し替えて読んだ。
+- `data-tte-cleanlink="0"`(トグル OFF)にすると、コピーの差し替えは起きず、共有にも 75 文字の URL がそのまま渡ることを確認した。
+- プロフィールの URL に付くのは `s` だけで、コピーでは整形されることを確認した。
