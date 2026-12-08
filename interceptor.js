@@ -453,17 +453,16 @@
     };
   } catch (_) {}
 
-  // コピー・共有するリンクから追跡パラメータを除く。X がリンクを外へ渡す経路
-  // （copy イベント、Clipboard.writeText、navigator.share）のすべてで同じ整形を通す。
-  // 各経路のしくみは docs/copy-link.md にある。
-  // ON/OFF は <html data-tte-cleanlink="1|0"> を見る（属性未設定でも既定ON）。
+  // コピー・共有するリンクから追跡パラメータを除く（しくみは docs/copy-link.md）。
+  // ON/OFF は <html data-tte-cleanlink="1|0">（未設定は ON）、投稿の URL の
+  // 全除去は data-tte-cleanlink-all="1" を見る。
 
   // X が共有リンクに付ける追跡用のクエリパラメータ。
   const SHARE_PARAMS = ["a", "s", "t", "ref_src", "ref_url", "cn", "refsrc"];
 
-  // クリップボードへ入る文字列が「単一の X の URL」のときだけ追跡パラメータを
-  // 取り除いて返す。本文・非 X の URL・空白を含む文字列・URL でないものは
-  // そのまま返す（fail open）。DOM に依存しない純粋関数なので単体テストできる。
+  // 文字列が「単一の X の URL」のときだけ追跡パラメータを取り除いて返す。stripAll が
+  // 真なら、投稿の URL はクエリをすべて除く。本文・非 X の URL・空白を含む文字列・
+  // URL でないものはそのまま返す（fail open）。
   function cleanShareUrl(text, stripAll) {
     if (typeof text !== "string") return text;
     const trimmed = text.trim();
