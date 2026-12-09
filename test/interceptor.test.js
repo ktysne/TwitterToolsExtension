@@ -14,6 +14,7 @@ const {
   filterEntries,
   filterPayload,
   cleanShareUrl,
+  cleanShareData,
 } = require("../interceptor.js");
 
 // ---- フィクスチャ ----------------------------------------------------------
@@ -310,6 +311,17 @@ test("cleanShareUrl: X の共有 URL から s / t などの追跡パラメータ
   );
 });
 
+test("cleanShareUrl: 投稿の共有 URL に付く a を、単独でも s との併用でも取り除く", () => {
+  assert.equal(
+    cleanShareUrl("https://x.com/u/status/123?a=AbC-dEf_0123456789x&s=20"),
+    "https://x.com/u/status/123"
+  );
+  assert.equal(
+    cleanShareUrl("https://x.com/u/status/123?a=AbC-dEf_0123456789x"),
+    "https://x.com/u/status/123"
+  );
+});
+
 test("cleanShareUrl: 追跡パラメータ以外は保持する", () => {
   assert.equal(
     cleanShareUrl("https://x.com/u/status/123?s=20&lang=ja"),
@@ -342,4 +354,60 @@ test("cleanShareUrl: 対象外の入力は原文のまま返す（fail open）",
   assert.equal(cleanShareUrl(""), "");
   assert.equal(cleanShareUrl(null), null);
   assert.equal(cleanShareUrl(undefined), undefined);
+});
+
+test("cleanShareData: url だけを整形し、title / text と渡された元のオブジェクトは変えない", () => {
+  const data = {
+    title: "名前（@u）さん",
+    text: "プロフィールを見る ?s=20",
+    url: "https://x.com/u/status/123?a=AbC-dEf_0123456789x&s=20",
+  };
+  assert.deepEqual(cleanShareData(data), {
+    title: "名前（@u）さん",
+    text: "プロフィールを見る ?s=20",
+    url: "https://x.com/u/status/123",
+  });
+  assert.equal(data.url, "https://x.com/u/status/123?a=AbC-dEf_0123456789x&s=20");
+});
+
+test("cleanShareData: 整形で変化しないデータは渡された値そのものを返す", () => {
+  const clean = { url: "https://x.com/u/status/123" };
+  assert.equal(cleanShareData(clean), clean);
+  const other = { url: "https://example.com/x?s=20" };
+  assert.equal(cleanShareData(other), other);
+  const textOnly = { text: "https://x.com/u/status/123?s=20" };
+  assert.equal(cleanShareData(textOnly), textOnly);
+  assert.equal(cleanShareData(undefined), undefined);
+  assert.equal(cleanShareData(null), null);
+});
+
+test("cleanShareUrl: 設定がオンなら投稿 URL のクエリをすべて取り除く", () => {
+  assert.equal(cleanShareUrl("https://x.com/u/status/123?a=AbC&s=20&lang=ja&zz=1", true), "https://x.com/u/status/123");
+  assert.equal(cleanShareUrl("https://x.com/u/status/123/photo/1?zz=1#top", true), "https://x.com/u/status/123/photo/1#top");
+  assert.equal(cleanShareUrl("https://x.com/i/web/status/123?zz=1", true), "https://x.com/i/web/status/123");
+  assert.equal(cleanShareUrl("https://twitter.com/u/status/123?zz=1", true), "https://twitter.com/u/status/123");
+  assert.equal(cleanShareUrl("https://x.com/u/status/123", true), "https://x.com/u/status/123");
+});
+
+test("cleanShareUrl: 設定がオンでも投稿以外の URL は既知のパラメータだけ取り除く", () => {
+  assert.equal(cleanShareUrl("https://x.com/search?q=cat&s=20&f=live", true), "https://x.com/search?q=cat&f=live");
+  assert.equal(cleanShareUrl("https://x.com/u?s=20&zz=1", true), "https://x.com/u?zz=1");
+  assert.equal(cleanShareUrl("https://x.com/u/status/abc?zz=1", true), "https://x.com/u/status/abc?zz=1");
+  assert.equal(cleanShareUrl("https://example.com/u/status/123?zz=1", true), "https://example.com/u/status/123?zz=1");
+  assert.equal(cleanShareUrl("見て https://x.com/u/status/123?zz=1", true), "見て https://x.com/u/status/123?zz=1");
+});
+
+test("cleanShareUrl: 設定を省略またはオフにすると既知のパラメータだけ取り除く", () => {
+  const url = "https://x.com/u/status/123?s=20&zz=1";
+  assert.equal(cleanShareUrl(url), "https://x.com/u/status/123?zz=1");
+  assert.equal(cleanShareUrl(url, false), "https://x.com/u/status/123?zz=1");
+});
+
+test("cleanShareData: 設定を URL の整形に渡し、変化しないデータは同じ参照を返す", () => {
+  assert.deepEqual(cleanShareData({ title: "t", url: "https://x.com/u/status/123?zz=1" }, true), {
+    title: "t",
+    url: "https://x.com/u/status/123",
+  });
+  const data = { url: "https://x.com/u/status/123?zz=1" };
+  assert.equal(cleanShareData(data, false), data);
 });

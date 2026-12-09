@@ -7,6 +7,7 @@ const TOGGLES = {
   imageSave: true,
   skipExisting: true,
   cleanLink: true,
+  cleanLinkAll: false,
   wordMute: true,
   handleMute: true,
 };

@@ -453,24 +453,17 @@
     };
   } catch (_) {}
 
-  // --- コピーするリンクの整形（追跡パラメータの除去） ---------------------
-  // X の「リンクをコピー」は隠し要素の URL を選択して document.execCommand("copy")
-  // でクリップボードへ書き込む（実機で確認）。コピーされる URL は
-  //   https://x.com/<user>/status/<id>?s=20
-  // のように共有元を示す追跡パラメータ（s / t など）が付く。
-  // ここで copy イベントを捕捉し、コピー対象が「単一の X の URL」なら、その追跡
-  // パラメータだけを取り除いてから書き込む（clipboardData を上書きする）。
-  // 併せて、将来 X が Async Clipboard API に移った場合に備えて
-  // navigator.clipboard.writeText もフックし、同じ整形を通す。
-  // ON/OFF は <html data-tte-cleanlink="1|0"> を見る（属性未設定でも既定ON）。
+  // コピー・共有するリンクから追跡パラメータを除く（しくみは docs/copy-link.md）。
+  // ON/OFF は <html data-tte-cleanlink="1|0">（未設定は ON）、投稿の URL の
+  // 全除去は data-tte-cleanlink-all="1" を見る。
 
   // X が共有リンクに付ける追跡用のクエリパラメータ。
-  const SHARE_PARAMS = ["s", "t", "ref_src", "ref_url", "cn", "refsrc"];
+  const SHARE_PARAMS = ["a", "s", "t", "ref_src", "ref_url", "cn", "refsrc"];
 
-  // クリップボードへ入る文字列が「単一の X の URL」のときだけ追跡パラメータを
-  // 取り除いて返す。本文・非 X の URL・空白を含む文字列・URL でないものは
-  // そのまま返す（fail open）。DOM に依存しない純粋関数なので単体テストできる。
-  function cleanShareUrl(text) {
+  // 文字列が「単一の X の URL」のときだけ追跡パラメータを取り除いて返す。stripAll が
+  // 真なら、投稿の URL はクエリをすべて除く。本文・非 X の URL・空白を含む文字列・
+  // URL でないものはそのまま返す（fail open）。
+  function cleanShareUrl(text, stripAll) {
     if (typeof text !== "string") return text;
     const trimmed = text.trim();
     // 単一の URL のときだけ触る。本文中に URL を含むコピーを壊さないため、
@@ -489,6 +482,13 @@
       host === "twitter.com" ||
       host.endsWith(".twitter.com");
     if (!isX) return text;
+    // 投稿の URL に限り、一覧に無い名前のパラメータも含めてすべて除く。
+    // 検索の q のようにクエリが意味を持つ URL を壊さないため、パスで絞る。
+    if (stripAll && /^\/(?:i\/web|[^/]+)\/status\/\d+(?:\/|$)/.test(u.pathname)) {
+      if (!u.search) return text;
+      u.search = "";
+      return u.toString();
+    }
     let changed = false;
     for (const p of SHARE_PARAMS) {
       if (u.searchParams.has(p)) {
@@ -501,11 +501,25 @@
     return u.toString();
   }
 
-  // ブラウザ実行時だけ動く副作用（copy フックと writeText フック）は、
-  // document / Clipboard が無い Node では実行しない。
+  // navigator.share へ渡すデータのうち url だけを整形した写しを返す。
+  // 整形で変化しないときは、渡された値そのものを返す。
+  function cleanShareData(data, stripAll) {
+    if (!data || typeof data.url !== "string") return data;
+    const cleaned = cleanShareUrl(data.url, stripAll);
+    if (cleaned === data.url) return data;
+    return Object.assign({}, data, { url: cleaned });
+  }
+
+  // ブラウザ実行時だけ動く副作用（copy / writeText / share のフック）は、
+  // document が無い Node では実行しない。
   if (typeof document !== "undefined") {
     function cleanLinkEnabled() {
       return document.documentElement.getAttribute("data-tte-cleanlink") !== "0";
+    }
+
+    // 既定はオフ。cleanLinkEnabled と違い、属性が未設定のときは無効にする。
+    function cleanAllEnabled() {
+      return document.documentElement.getAttribute("data-tte-cleanlink-all") === "1";
     }
 
     // copy イベント時にコピー元の文字列を取り出す。
@@ -544,7 +558,7 @@
             if (!cleanLinkEnabled()) return;
             if (!e.clipboardData) return;
             const src = copySourceText();
-            const cleaned = cleanShareUrl(src);
+            const cleaned = cleanShareUrl(src, cleanAllEnabled());
             if (typeof cleaned === "string" && cleaned !== src) {
               e.clipboardData.setData("text/plain", cleaned);
               e.preventDefault();
@@ -566,10 +580,28 @@
         ClipboardProto.writeText = function (text) {
           try {
             if (cleanLinkEnabled() && typeof text === "string") {
-              return origWriteText.call(this, cleanShareUrl(text));
+              return origWriteText.call(this, cleanShareUrl(text, cleanAllEnabled()));
             }
           } catch (_) {}
           return origWriteText.apply(this, arguments);
+        };
+      }
+    } catch (_) {}
+
+    // 「その他の方法で共有」は navigator.share に URL を渡す。
+    // share はユーザー操作の直後にしか受け付けられないため、元の関数は
+    // 待ちを挟まず同期的に呼び、その Promise をそのまま返す。
+    try {
+      const NavigatorProto =
+        typeof Navigator !== "undefined" ? Navigator.prototype : null;
+      if (NavigatorProto && typeof NavigatorProto.share === "function") {
+        const origShare = NavigatorProto.share;
+        NavigatorProto.share = function (data) {
+          let shareData = data;
+          try {
+            if (cleanLinkEnabled()) shareData = cleanShareData(data, cleanAllEnabled());
+          } catch (_) {}
+          return origShare.call(this, shareData);
         };
       }
     } catch (_) {}
@@ -589,6 +621,7 @@
       filterEntries,
       filterPayload,
       cleanShareUrl,
+      cleanShareData,
     };
   }
 })();

@@ -25,7 +25,8 @@ ISOLATED world はページの `fetch` をフックできない。
 
 - `data-tte-enabled`：ブロック/ミュート除外フィルタのオン/オフ。
 - `data-tte-autoplay`：動画の自動再生停止のオン/オフ。
-- `data-tte-cleanlink`：コピーするリンクの追跡パラメータ除去のオン/オフ。
+- `data-tte-cleanlink`：コピー、共有するリンクの追跡パラメータ除去のオン/オフ。
+- `data-tte-cleanlink-all`：投稿の URL のクエリをすべて除去する設定のオン/オフ。
 - `data-tte-removed`：そのフレームで relationship によりレスポンスから除外した累計件数。
 
 設定は `bridge.js` が `chrome.storage` から読み、上記の属性へ書き込む。
@@ -43,7 +44,7 @@ DOM 非表示の累計は投稿 ID とユーザー handle で重複を除き、�
 
 ## 各スクリプトの責務
 
-- `interceptor.js`：GraphQL のタイムライン系レスポンスから、relationship によるブロック/ミュート対象を取り除く。動画のmp4 URLを集める。動画の自動再生を抑止する。コピー時に、単一の X の URL から追跡パラメータ(`s` / `t` など)を取り除く(`copy` イベントと `navigator.clipboard.writeText` のフック)。
+- `interceptor.js`：GraphQL のタイムライン系レスポンスから、relationship によるブロック/ミュート対象を取り除く。動画のmp4 URLを集める。動画の自動再生を抑止する。コピーと共有の時に、単一の X の URL から追跡パラメータ(`a` / `s` / `t` など)を取り除く(`copy` イベント、`navigator.clipboard.writeText`、`navigator.share` のフック)。
 - `bridge.js`：機能のオン/オフだけを data 属性へ反映する。relationship と DOM 非表示の累計を合算し、ポップアップからの件数問い合わせに答える。
 - `imagesave.js`：メディア投稿に保存ボタンを設置し、保存対象のURLとファイル名の材料となるメタデータを集めて `background.js` へ送る。ファイル名と保存パスは組み立てない。
 - `savepath.js`：ファイル名形式の展開、保存先パスの検証、パス解決を行う副作用のない共有モジュール。`background.js`、`popup.js`（`popup.html` から読み込む）、テストから使われる。
